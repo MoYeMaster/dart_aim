@@ -54,6 +54,22 @@ source install/setup.bash
 使用包级串行、包内最多两个编译任务，避免 PCL / Eigen 模板编译耗尽内存。
 所有新增包（包括 GUI 标定工具）均参与构建；不需要忽略标定包来通过编译。
 
+## 编辑器头文件跳转（VSCode / clangd）
+
+VSCode 的 C/C++ 扩展只读取仓库根目录的一个 `compile_commands.json`，而 colcon 把
+每个包的编译数据库分别写在 `build/<pkg>/compile_commands.json`。因此根目录那份需要
+由脚本合并生成：
+
+```bash
+source /opt/ros/jazzy/setup.bash && source install/setup.bash
+colcon build --symlink-install   # 各包已自行开启 CMAKE_EXPORT_COMPILE_COMMANDS
+python3 tools/gen_compile_db.py  # 合并到 ./compile_commands.json
+```
+
+`compile_commands.json` 已加入 `.gitignore`，新增源文件或改动依赖后需要重新生成。
+包的 `CMakeLists.txt` 里 `set(CMAKE_EXPORT_COMPILE_COMMANDS ON)` 必须写在
+`add_library` / `add_executable` 之前，否则该包不会输出编译数据库。
+
 ## 本机无 sudo 的临时依赖前缀
 
 本次会话将缺少的官方 apt 包解包到 `build/radar_deps/root`，没有写入 `/usr`、

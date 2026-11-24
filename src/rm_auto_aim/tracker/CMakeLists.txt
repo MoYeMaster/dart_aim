@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.8)
 project(tracker)
 
+# Export compile commands for clangd / VSCode (must be set before add_library)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -19,6 +22,8 @@ find_package(geometry_msgs REQUIRED)
 find_package(message_filters REQUIRED)
 find_package(eigen3_cmake_module REQUIRED)
 find_package(Eigen3 REQUIRED)
+find_package(visualization_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
 
 add_library(${PROJECT_NAME} SHARED
   src/tracker_node.cpp
@@ -40,6 +45,8 @@ ament_target_dependencies(${PROJECT_NAME}
   std_msgs
   geometry_msgs
   message_filters
+  visualization_msgs
+  geometry_msgs
 )
 
 target_link_libraries(${PROJECT_NAME} Eigen3::Eigen)

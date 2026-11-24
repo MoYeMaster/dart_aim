@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.8)
 project(detector)
 
+# Export compile commands for clangd / VSCode (must be set before add_library)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 

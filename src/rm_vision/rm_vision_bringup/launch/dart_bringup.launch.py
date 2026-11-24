@@ -2,10 +2,13 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, TimerAction
+from launch.actions import DeclareLaunchArgument, TimerAction,ExecuteProcess
 from launch.substitutions import Command, LaunchConfiguration
-from launch_ros.actions import Node, PushRosNamespace
+from launch_ros.actions import Node, PushRosNamespace,PathJoinSubstitution
 from launch_ros.parameter_descriptions import ParameterValue
+from launch.conditions import IfCondition
+from datetime import datetime
+from pathlib import Path
 
 
 def generate_launch_description():
@@ -130,6 +133,35 @@ def generate_launch_description():
         output="screen",
     )
 
+    record_camera = LaunchConfiguration(
+        "record_camera"
+    )
+
+    camera_topic = LaunchConfiguration(
+        "camera_image_topic"
+    )
+
+    bag_name = LaunchConfiguration(
+        "bag_name"
+    )
+    
+    bag_dir = Path.cwd() / "rosbag" / "bags"
+    bag_dir.mkdir(parents=True, exist_ok=True)
+    bag_name = time.strftime("dart_record_%Y%m%d_%H%M%S")
+
+    rosbag_recorder = ExecuteProcess(
+        cmd = ["ros2", "bag", "record",
+            "-o", bag_dir,
+            "--compression-format", "zstd",
+            "--max-bag-size", "1073741824",
+            "/dart/image_raw",
+            "/dart/camera_info",
+            "/dart/detector_node/result_image"],
+        output = "screen",
+        name = "rosbag_recorder"
+        emulate_tty=True
+    )
+
     return LaunchDescription(
         [
             DeclareLaunchArgument("camera_log_level", default_value="info"),
@@ -141,8 +173,9 @@ def generate_launch_description():
             DeclareLaunchArgument("serial_parity", default_value="none"),
             DeclareLaunchArgument("serial_stop_bits", default_value="1"),
             DeclareLaunchArgument("serial_log_level", default_value="info"),
-            foxglove_bridge_node,
             PushRosNamespace("dart"),
+            rosbag_recorder,
+            foxglove_bridge_node,
             robot_state_publisher_node,
             camera_node,
             # lidar_node,

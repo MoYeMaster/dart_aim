@@ -8,9 +8,14 @@
 #include <sensor_msgs/msg/image.hpp>
 #include <std_msgs/msg/float32.hpp>
 #include <std_msgs/msg/header.hpp>
+#include <std_msgs/msg/bool.hpp>
 #include <geometry_msgs/msg/point_stamped.hpp>
+#include "geometry_msgs/msg/transform_stamped.hpp"
 #include "tf2_ros/buffer.hpp"
 #include "tf2_ros/transform_listener.hpp"
+#include "tf2_ros/static_transform_broadcaster.hpp"
+#include "tf2_ros/transform_broadcaster.hpp"
+#include "tf2/LinearMath/Quaternion.h"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include "tf2/exceptions.hpp"
 
@@ -37,6 +42,7 @@ private:
   void imageCallback(const sensor_msgs::msg::Image::ConstSharedPtr & image_msg);
   void cameraInfoCallback(const sensor_msgs::msg::CameraInfo::ConstSharedPtr & camera_info_msg);
   void stateCallback(const std_msgs::msg::Float32 & state_msg);
+  void resetCallback(const std_msgs::msg::Bool & reset_msg);
 
   Detector::Params declareDetectorParams();
   BallisticParams declareBallisticParams();
@@ -52,9 +58,16 @@ private:
   void publishResultImage(
     const cv::Mat & detector_image, const std_msgs::msg::Header & header,
     const std::vector<BaseLight> & detections, std::size_t selected_index);
+  void publishGimbalTF(const double yaw);
   bool tf2Transform(
-    const BaseLight & detection, const rclcpp::Time & stamp,
-    geometry_msgs::msg::PointStamped & transformed_point);
+    const float x,const float y,const float z, const rclcpp::Time & stamp,
+    geometry_msgs::msg::PointStamped & transformed_point,const std::string source_frame,
+    const std::string target_frame);
+  bool tf2TransformVector(
+    const float x,const float y,const float z, const rclcpp::Time & stamp,
+    geometry_msgs::msg::Vector3Stamped & transformed_vector,const std::string source_frame,
+    const std::string target_frame);
+
 
   Detector detector_;
   PnpSolver pnp_solver_;
@@ -70,9 +83,15 @@ private:
   double cx_ = 0.0;
   double cy_ = 0.0;
   bool camera_info_received_ = false;
+  bool last_reset_signal_ = false;
+  // 引导灯到靶心之间的偏移，按照枪口的坐标系定义
+  double target_offset_x_m_ = 0.0;
+  double target_offset_y_m_ = 0.0;
+  double target_offset_z_m_ = 0.0;
 
   rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr image_sub_;
   rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_sub_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr reset_sub_;
   rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr state_sub_;
   rclcpp::Publisher<auto_aim_interfaces::msg::DebugLights>::SharedPtr debug_lights_pub_;
   rclcpp::Publisher<auto_aim_interfaces::msg::Lights>::SharedPtr lights_pub_;
@@ -80,6 +99,8 @@ private:
   image_transport::Publisher result_image_pub_;
   std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
+  std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
+  std::shared_ptr<tf2_ros::StaticTransformBroadcaster> static_broadcaster_;
 
 };
 
