@@ -122,8 +122,8 @@ void SerialDriverNode::receiveData()
 
       RCLCPP_INFO_THROTTLE(
         get_logger(), *get_clock(), 1000,
-        "Received valid packet: flags=0x%02X, roll=%.3f",
-        packet.flags, readFloat<0>(packet));
+        "Received valid packet: flags=0x%02X, initialized=%.3f, distance=%.3f m",
+        packet.flags, readFloat<0>(packet), readFloat<1>(packet));
 
       for (const auto & handler : handlers_) {
         handler->handle(packet);

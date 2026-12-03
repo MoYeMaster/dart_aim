@@ -56,7 +56,7 @@ def generate_launch_description():
         executable="hik_camera_ros2_driver_node",
         name="camera_node",
         output="screen",
-        parameters=[camera_params, {"frame_id": "camera_optical_frame"}],
+        parameters=[camera_params, {"frame_id": "camera_optical_link"}],
         arguments=[
             "--ros-args",
             "--log-level",
@@ -158,7 +158,7 @@ def generate_launch_description():
             "/dart/camera_info",
             "/dart/detector_node/result_image"],
         output = "screen",
-        name = "rosbag_recorder"
+        name = "rosbag_recorder",
         emulate_tty=True
     )
 

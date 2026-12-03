@@ -5,6 +5,9 @@
 
 #include <cv_bridge/cv_bridge.hpp>
 #include <opencv2/imgproc.hpp>
+#include <tf2/LinearMath/Transform.h>
+#include <tf2/LinearMath/Matrix3x3.h>
+#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 #include <algorithm>
 #include <array>
@@ -90,9 +93,19 @@ namespace rm_auto_aim
     expected_diameter_tolerance_ = declare_parameter("expected_diameter_tolerance", 0.60);
     camera_type_ = declare_parameter("camera_type", 0);
     middle_error_ratio_ = declare_parameter("middle_error_ratio", 0.03);
-    target_offset_x_m_ = declare_parameter("target_offset_x_m_",0.0);
-    target_offset_y_m_ = declare_parameter("target_offset_x_m_",0.0);
-    target_offset_z_m_ = declare_parameter("target_offset_x_m_",0.0);
+    target_offset_x_m_ = declare_parameter("target_offset_x_m", 0.0);
+    target_offset_y_m_ = declare_parameter("target_offset_y_m", 0.0);
+    target_offset_z_m_ = declare_parameter("target_offset_z_m", 0.0);
+    offset_roll = declare_parameter<double>("target_roll", 0.0);
+    offset_pitch = declare_parameter<double>("target_pitch", 0.0);
+    offset_yaw = declare_parameter<double>("target_yaw", 0.0);
+    world_frame_ = declare_parameter<std::string>("world_frame", "field_link");
+    camera_frame_ = declare_parameter<std::string>("camera_frame", "camera_optical_link");
+    target_frame_ = declare_parameter<std::string>("target_frame", "origin_frame");
+    aim_frame_ = declare_parameter<std::string>("aim_frame", "aim_point_frame");
+    reference_frame_ = declare_parameter<std::string>("reference_frame", "ref");
+    joint_name_ = declare_parameter<std::string>("joint_name", "gimbal_yaw_joint");
+    reference_locked_on_start_ = declare_parameter<bool>("reference_locked_on_start", true);
     pnp_solver_.setTargetDiameter(physical_diameter_m_);
 
     const auto image_topic = declare_parameter("image_topic", "image_raw");
@@ -104,7 +117,7 @@ namespace rm_auto_aim
     const auto reset_topic = declare_parameter("reset_topic","serial_driver/reset");
     const auto result_image_topic =
         declare_parameter("result_image_topic", "detector/result_image");
-    const auto state_topic = declare_parameter("state_topic", "");//这里待定，等确定了传角度的话题再填
+    const auto state_topic = declare_parameter("state_topic", "serial_driver/pose");
 
     debug_lights_pub_ =
         create_publisher<auto_aim_interfaces::msg::DebugLights>(debug_lights_topic, 10);
@@ -123,13 +136,20 @@ namespace rm_auto_aim
     state_sub_ = create_subscription<std_msgs::msg::Float32>(
         state_topic, rclcpp::SensorDataQoS(),
         std::bind(&DetectorNode::stateCallback, this, std::placeholders::_1));
+    joint_state_pub_ = create_publisher<sensor_msgs::msg::JointState>(
+        declare_parameter("joint_states_topic", "joint_states"), 10);
     reset_sub_ = create_subscription<std_msgs::msg::Bool>(
         reset_topic, rclcpp::SensorDataQoS(),
         std::bind(&DetectorNode::resetCallback, this, std::placeholders::_1));
-    tf_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
-    tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
-    tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
-    static_broadcaster_ =std::make_shared<tf2_ros::StaticTransformBroadcaster>(this);
+    tf_processor_ = std::make_unique<TFProcessor>(*this);
+    // origin_frame -> aim_point_frame：引导灯到靶心的固定偏移
+    geometry_msgs::msg::Point offset;
+    offset.x = target_offset_x_m_;
+    offset.y = target_offset_y_m_;
+    offset.z = target_offset_z_m_;
+    tf_processor_->PublishFrame(
+        now(), target_frame_, aim_frame_, offset, offset_roll, offset_pitch, offset_yaw,
+        TFProcessor::FrameType::STATIC);
 
     RCLCPP_INFO(
         get_logger(), "Detector started: camera_type=%d, physical diameter %.3f m, expected distance %.1f m",
@@ -183,8 +203,37 @@ namespace rm_auto_aim
 
   void DetectorNode::stateCallback(const std_msgs::msg::Float32 & state_msg)
   {
-    //这里接收数据更新tf，后面记得写
-    publishGimbalTF(state_msg.data);
+    // 下位机角度 -> joint_states，由 robot_state_publisher 更新 URDF 中的 gimbal_yaw_joint
+    sensor_msgs::msg::JointState joint_state;
+    joint_state.header.stamp = now();
+    joint_state.name.push_back(joint_name_);
+    joint_state.position.push_back(state_msg.data);
+    joint_state_pub_->publish(joint_state);
+  }
+
+  void DetectorNode::lockReferenceFrame()
+  {
+    geometry_msgs::msg::TransformStamped muzzle_in_field;
+    if (tf_processor_->LookupTransform(
+            world_frame_, "muzzle_link", rclcpp::Time(0), muzzle_in_field))
+    {
+      geometry_msgs::msg::Point position;
+      position.x = muzzle_in_field.transform.translation.x;
+      position.y = muzzle_in_field.transform.translation.y;
+      position.z = muzzle_in_field.transform.translation.z;
+      // ref 固定在当前 muzzle 位姿，之后不再随云台转动
+      tf_processor_->PublishFrame(
+          now(), world_frame_, reference_frame_, position,
+          muzzle_in_field.transform.rotation, TFProcessor::FrameType::STATIC);
+      reference_locked_ = true;
+    }
+    else
+    {
+      RCLCPP_WARN_THROTTLE(
+          get_logger(), *get_clock(), 1000,
+          "Cannot lock %s: no transform from muzzle_link to %s",
+          reference_frame_.c_str(), world_frame_.c_str());
+    }
   }
 
   void DetectorNode::resetCallback(const std_msgs::msg::Bool & reset_msg)
@@ -195,23 +244,7 @@ namespace rm_auto_aim
       return;
     }
     last_reset_signal_ = true;
-    try
-    {
-      auto muzzle_tf = tf_buffer_->lookupTransform("gimbal_link","muzzle_link",tf2::TimePointZero);
-      geometry_msgs::msg::TransformStamped fixed_tf;
-      fixed_tf.header.stamp = this->now();
-      fixed_tf.header.frame_id = "gimbal_link";
-      fixed_tf.child_frame_id = "ref";
-      fixed_tf.transform = muzzle_tf.transform;
-      static_broadcaster_->sendTransform(fixed_tf);   
-    }catch (const tf2::TransformException & ex)
-    {
-        RCLCPP_ERROR(
-            this->get_logger(),
-            "Failed to reset reference frame: %s",
-            ex.what()
-        );
-      }
+    lockReferenceFrame();
   }
 
   void DetectorNode::cameraInfoCallback(
@@ -315,25 +348,72 @@ namespace rm_auto_aim
       PnpResult result;
       if (estimateLight(detection, result))
       {
-        detection.x = static_cast<float>(result.position_x_m);
-        detection.y = static_cast<float>(result.position_y_m);
-        detection.z = static_cast<float>(result.position_z_m);
+        detection.x = result.position_x_m;
+        detection.y = result.position_y_m;
+        detection.z = result.position_z_m;
       }
     }
     const std::size_t selected_index = selectBaseLight(detections);
-    geometry_msgs::msg::PointStamped transformed_point;
-    const bool has_transformed_point =
+    if (!reference_locked_ && reference_locked_on_start_)
+    {
+      lockReferenceFrame();
+    }
+    const auto stamp = rclcpp::Time(image_msg->header.stamp);
+    const std::string source_frame = image_msg->header.frame_id.empty() ?
+        camera_frame_ : image_msg->header.frame_id;
+
+    // 引导灯：camera 光学系 -> field_link
+    geometry_msgs::msg::PointStamped light_in_field;
+    const bool has_light =
         selected_index != kNoSelection && selected_index < detections.size() &&
-        tf2Transform(detections[selected_index].x,detections[selected_index].y,detections[selected_index].z,
-          image_msg->header.stamp, transformed_point,"camera_optical_frame","ref");
-    geometry_msgs::msg::PointStamped target_offset;
-    tf2Transform(target_offset_x_m_,target_offset_y_m_,target_offset_z_m_,
-      image_msg->header.stamp,target_offset,"","ref");
+        tf_processor_->TransformPoint(
+            stamp, light_in_field, source_frame, world_frame_,
+            detections[selected_index].x, detections[selected_index].y,
+            detections[selected_index].z);
 
-    const auto *transformed_point_ptr = has_transformed_point ? &transformed_point : nullptr;
+    // origin_frame（本帧）：原点 = 引导灯在 field_link 的位置，朝向 = 枪口朝向
+    geometry_msgs::msg::TransformStamped muzzle_in_field;
+    const bool has_muzzle =
+        has_light && tf_processor_->LookupTransform(world_frame_, "muzzle_link", stamp, muzzle_in_field);
+    if (has_muzzle)
+    {
+      geometry_msgs::msg::Pose origin_pose;
+      origin_pose.position = light_in_field.point;
+      origin_pose.orientation = muzzle_in_field.transform.rotation;
+      tf_processor_->PublishFrame(stamp, world_frame_, target_frame_, origin_pose);
+    }
 
-    publishLightMessages(image_msg->header, detections, transformed_point_ptr);
-    publishDartStates(img, detections, selected_index, transformed_point_ptr);
+    // aim_point_frame = origin_frame + 固定偏移（按枪口系定义），转到 ref 作为目标靶位置
+    geometry_msgs::msg::PointStamped target_in_ref;
+    bool has_target = false;
+    if (has_muzzle)
+    {
+      tf2::Transform muzzle_to_field;
+      tf2::fromMsg(muzzle_in_field.transform, muzzle_to_field);
+
+      geometry_msgs::msg::Vector3 offset_in_muzzle;
+      offset_in_muzzle.x = target_offset_x_m_;
+      offset_in_muzzle.y = target_offset_y_m_;
+      offset_in_muzzle.z = target_offset_z_m_;
+      const tf2::Vector3 offset_in_field =
+        muzzle_to_field.getBasis() * tf2::Vector3(offset_in_muzzle.x, offset_in_muzzle.y,
+                                                 offset_in_muzzle.z);
+
+      geometry_msgs::msg::PointStamped aim_in_field;
+      aim_in_field.header.frame_id = world_frame_;
+      aim_in_field.header.stamp = image_msg->header.stamp;
+      aim_in_field.point.x = light_in_field.point.x + offset_in_field.x();
+      aim_in_field.point.y = light_in_field.point.y + offset_in_field.y();
+      aim_in_field.point.z = light_in_field.point.z + offset_in_field.z();
+
+      has_target = tf_processor_->TransformPoint(
+          stamp, target_in_ref, world_frame_, reference_frame_,
+          aim_in_field.point.x, aim_in_field.point.y, aim_in_field.point.z);
+    }
+
+    const auto *target_in_ref_ptr = has_target ? &target_in_ref : nullptr;
+    publishLightMessages(image_msg->header, detections, target_in_ref_ptr);
+    publishDartStates(img, detections, selected_index, target_in_ref_ptr);
     publishResultImage(img, image_msg->header, detections, selected_index);
   }
 
@@ -425,89 +505,7 @@ namespace rm_auto_aim
     result_image_pub_.publish(*result_image.toImageMsg());
   }
 
-  bool DetectorNode::tf2Transform(
-      const float x,const float y,const float z, const rclcpp::Time &stamp,
-      geometry_msgs::msg::PointStamped &transformed_point, const std::string source_frame,
-      const std::string target_frame)
-  {
-    if (!tf_buffer_ || !tf_listener_)
-    {
-      return false;
-    }
-
-    geometry_msgs::msg::PointStamped point;
-    point.header.frame_id = source_frame;
-    point.header.stamp = stamp;
-    point.point.x = x;
-    point.point.y = y;
-    point.point.z = z;
-
-    try
-    {
-      transformed_point = tf_buffer_->transform(point, target_frame);
-    }
-    catch (const tf2::TransformException &ex)
-    {
-      RCLCPP_WARN_THROTTLE(
-          get_logger(), *get_clock(), 5000, "Failed to transform: %s", ex.what());
-      return false;
-    }
-
-    return true;
-  }
-
-  bool DetectorNode::tf2TransformVector(
-    const float x,const float y,const float z, const rclcpp::Time &stamp,
-    geometry_msgs::msg::Vector3Stamped &transformed_vector, const std::string source_frame,
-      const std::string target_frame)
-  {
-    if (!tf_buffer_ || !tf_listener_)
-    {
-      return false;
-    }
-
-    geometry_msgs::msg::Vector3Stamped vector;
-    vector.header.frame_id = source_frame;
-    vector.header.stamp = stamp;
-    vector.vector.x = x;
-    vector.vector.y = y;
-    vector.vector.z = z;
-
-    try
-    {
-      transformed_vector = tf_buffer_->transform(vector, target_frame);
-    }
-    catch (const tf2::TransformException &ex)
-    {
-      RCLCPP_WARN_THROTTLE(
-          get_logger(), *get_clock(), 5000, "Failed to transform: %s", ex.what());
-      return false;
-    }
-
-    return true;
-  }
-
-  void DetectorNode::publishGimbalTF(const double yaw)
-  {
-    geometry_msgs::msg::TransformStamped transform;
-
-    transform.header.stamp = this->now();
-    transform.header.frame_id = "base_link";
-    transform.child_frame_id = "gimbal_link";
-
-    transform.transform.translation.x = 0.0;
-    transform.transform.translation.y = 0.0;
-    transform.transform.translation.z = 0.0;
-
-    tf2::Quaternion q;
-    q.setRPY(0,0,yaw);
-    q.normalize();
-
-    transform.transform.rotation = tf2::toMsg(q);
-
-    tf_broadcaster_->sendTransform(transform);
-  }
-} // namespace rm_auto_aim
+}  // namespace rm_auto_aim
 
 #include "rclcpp_components/register_node_macro.hpp"
 RCLCPP_COMPONENTS_REGISTER_NODE(rm_auto_aim::DetectorNode)

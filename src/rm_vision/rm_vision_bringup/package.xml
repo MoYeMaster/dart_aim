@@ -12,6 +12,9 @@
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>auto_aim_interfaces</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>foxglove_bridge</exec_depend>
   <exec_depend>detector</exec_depend>
   <exec_depend>dart_detector</exec_depend>

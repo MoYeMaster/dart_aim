@@ -1,44 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<robot name="rm_gimbal"
+<robot name="dart"
   xmlns:xacro="http://ros.org/wiki/xacro">
+  <xacro:arg name="field_base_x" default="0.0"/>
+  <xacro:arg name="field_base_y" default="0.0"/>
+  <xacro:arg name="field_base_z" default="0.0"/>
 
-  <xacro:arg name="xyz_camera" default="0 0 0" /> 
-  <xacro:arg name="xyz_muzzle" default="0 0 0" />
-  <xacro:arg name="rpy" default="0 0 0" />
-  <xacro:arg name="xyz_lidar" default="0 0 0" />
-  <xacro:arg name="rpy_lidar" default="0 0 0" />
+  <xacro:arg name="field_base_roll" default="0.0"/>
+  <xacro:arg name="field_base_pitch" default="0.0"/>
+  <xacro:arg name="field_base_yaw" default="0.0"/>
 
-  <link name="gimbal_link" />
-
-  <link name="muzzle_link" />
-  <link name="camera_link" />
-  <link name="camera_optical_frame" />
-  <link name="livox_frame" />
-
-  <joint name="muzzle_joint" type="fixed">
-  <origin xyz="$(arg xyz_muzzle)" rpy="$(arg rpy)" />
-    <parent link="gimbal_link" />
-    <child link="muzzle_link" />
+  <link name="field_link"/>
+  <link name="base_link"/>
+  <link name="gimbal_yaw_link"/>
+  <link name="muzzle_link"/>
+  <link name="camera_link"/>
+  <link name="camera_optical_link"/>
+  <link name="livox_link"/>
+  
+  <joint name="field_to_base" type="fixed">
+    <parent link="field_link"/>
+    <child link="base_link"/>
+    <origin
+        xyz="$(arg field_base_x) $(arg field_base_y) $(arg field_base_z)"
+        rpy="$(arg field_base_roll) $(arg field_base_pitch) $(arg field_base_yaw)"/>
+  </joint>
+  <joint name="gimbal_yaw_joint" type="revolute">
+    <parent link="base_link"/>
+    <child link="gimbal_yaw_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.14159" upper="3.14159" effort="10.0" velocity="10.0"/>
   </joint>
 
-  <joint name="camera_joint" type="fixed">
-    <origin xyz="$(arg xyz_camera)" rpy="$(arg rpy)" />
-    <parent link="muzzle_link" />
+  <joint name="muzzle_fixed" type="fixed">
+    <parent link="gimbal_yaw_link"/>
+    <child link="muzzle_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <joint name="camera_fixed" type="fixed">
+    <parent link="gimbal_yaw_link"/>
     <child link="camera_link"/>
-    <axis xyz="0 0 0" />
+    <origin xyz="0 0 0" rpy="0 0 0"/>
   </joint>
 
-  <joint name="camera_optical_joint" type="fixed">
-    <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}" />
-    <parent link="gimbal_link" />
-    <child link="camera_optical_frame" />
+  <joint name="camera_optical" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_link"/>
+    <origin xyz="0 0 0" rpy="-1.5708 0 -1.5708"/>
   </joint>
 
-  <joint name="lidar_joint" type="fixed">
-    <origin xyz="$(arg xyz_lidar)" rpy="$(arg rpy_lidar)" />
-    <parent link="gimbal_link" />
-    <child link="livox_frame" />
+  <joint name="livox_fixed" type="fixed">
+    <parent link="gimbal_yaw_link"/>
+    <child link="livox_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
   </joint>
-
 </robot>

@@ -30,6 +30,7 @@ add_library(${PROJECT_NAME} SHARED
   src/detector_node.cpp
   src/pnp.cpp
   src/ballistics.cpp
+  src/tf2.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC

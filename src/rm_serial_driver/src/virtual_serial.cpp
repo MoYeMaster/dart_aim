@@ -35,7 +35,8 @@ VirtualSerialNode::VirtualSerialNode(const rclcpp::NodeOptions _options)
   // this->declare_parameter<bool>("reset_tracker", false);
   // this->declare_parameter<bool>("is_play", false);
   // this->declare_parameter<bool>("change_target", false);
-  this->declare_parameter<double>("virtual_roll", 0.0);
+  this->declare_parameter<double>("virtual_initialized_status", 1.0);
+  this->declare_parameter<double>("virtual_distance_m", 5.0);
   // this->declare_parameter<double>("virtual_pitch", 0.0);
   // this->declare_parameter<double>("virtual_yaw", 0.0);
   // this->declare_parameter<double>("bullet_speed", 22.0);
@@ -59,8 +60,12 @@ ReceivePacket VirtualSerialNode::getVirtualPacket()
 {
   ReceivePacket virtual_packet{};
   virtual_packet.header = 0x5A;
-  const float roll = static_cast<float>(this->get_parameter("virtual_roll").as_double());
-  writeFloat<0>(virtual_packet, roll);
+  const float initialized_status = static_cast<float>(
+    this->get_parameter("virtual_initialized_status").as_double());
+  const float distance_m = static_cast<float>(
+    this->get_parameter("virtual_distance_m").as_double());
+  writeFloat<0>(virtual_packet, initialized_status);
+  writeFloat<1>(virtual_packet, distance_m);
 
   return virtual_packet;
 }

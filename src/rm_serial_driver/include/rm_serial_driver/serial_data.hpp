@@ -16,24 +16,26 @@
 // Declare concrete handlers and writers here; keep registration in their .cpp files.
 namespace rm_serial_driver::handler
 {
-class YawHandler : public BasicEventHandler
+class InitializationHandler : public BasicEventHandler
 {
 public:
-  explicit YawHandler(rclcpp::Node * _node, const std::string & _name);
+  explicit InitializationHandler(rclcpp::Node * _node, const std::string & _name);
   void handleEvent(const ReceivePacket & _packet) override;
 
 private:
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr yaw_pub_;
-};
-class ResetHandler : public BasicEventHandler
-{
-public:
-  explicit ResetHandler(rclcpp::Node * _node,const std::string & _name);
-  void handleEvent(const ReceivePacket & _packet) override;
-
-private:
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr initialized_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr reset_pub_;
-  bool last_reset_{false};
+  bool last_initialized_{false};
+};
+
+class DistanceHandler : public BasicEventHandler
+{
+public:
+  explicit DistanceHandler(rclcpp::Node * _node, const std::string & _name);
+  void handleEvent(const ReceivePacket & _packet) override;
+
+private:
+  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr distance_pub_;
 };
 }  // namespace rm_serial_driver::handler
 
