@@ -37,6 +37,7 @@ private:
   void imageCallback(const sensor_msgs::msg::Image::ConstSharedPtr & image_msg);
   void cameraInfoCallback(const sensor_msgs::msg::CameraInfo::ConstSharedPtr & camera_info_msg);
   void stateCallback(const std_msgs::msg::Float32 & state_msg);
+  void jointStateTimerCallback();
   void resetCallback(const std_msgs::msg::Bool & reset_msg);
 
   Detector::Params declareDetectorParams();
@@ -84,6 +85,7 @@ private:
   std::string aim_frame_;
   std::string reference_frame_;
   std::string joint_name_;
+  double joint_yaw_rad_ = 0.0;
   bool reference_locked_ = false;
   bool reference_locked_on_start_ = true;
 
@@ -97,6 +99,7 @@ private:
   rclcpp::Publisher<auto_aim_interfaces::msg::DartStates>::SharedPtr dart_states_pub_;
   image_transport::Publisher result_image_pub_;
   std::unique_ptr<TFProcessor> tf_processor_;
+  rclcpp::TimerBase::SharedPtr joint_state_timer_;
 
 };
 

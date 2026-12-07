@@ -27,7 +27,7 @@ namespace rm_auto_aim
         last_time_ = this->now();
 
         lights_sub_ = this->create_subscription<auto_aim_interfaces::msg::Lights>(
-            lights_topic, 10, std::bind(&TrackerNode::lights_callback, this, std::placeholders::_1));
+            lights_topic, rclcpp::SensorDataQoS(), std::bind(&TrackerNode::lights_callback, this, std::placeholders::_1));
         reset_sub_ = this->create_subscription<std_msgs::msg::Bool>(
             reset_topic, 10, std::bind(&TrackerNode::reset_callback, this, std::placeholders::_1));
         lights_pub_ = this->create_publisher<auto_aim_interfaces::msg::Lights>(filtered_lights_topic, 10);
@@ -65,6 +65,7 @@ namespace rm_auto_aim
         }
 
         kf_.update(zx, zy);
+        measurement_header_ = msg->header;
         filtered_light_ = light;
         measurement_ = light.pose.position;
         has_measurement_ = true;
@@ -95,8 +96,8 @@ namespace rm_auto_aim
         estimate.x = state(1);
 
         auto filtered_lights_msg = std::make_unique<auto_aim_interfaces::msg::Lights>();
+        filtered_lights_msg->header = measurement_header_;
         filtered_lights_msg->header.stamp = current_time_;
-
         filtered_lights_msg->lights.push_back(filtered_light_);
         lights_pub_->publish(std::move(filtered_lights_msg));
 
@@ -118,7 +119,7 @@ namespace rm_auto_aim
         {
         Marker marker;
 
-        marker.header.frame_id = "muzzle_link";
+        marker.header.frame_id = "ref";
         marker.header.stamp = stamp;
 
         marker.ns = "kalman";
@@ -154,7 +155,7 @@ namespace rm_auto_aim
 
         Marker trail;
 
-        trail.header.frame_id = "muzzle_link";
+        trail.header.frame_id = "ref";
         trail.header.stamp = stamp;
 
         trail.ns = "kalman";

@@ -2,13 +2,13 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, TimerAction,ExecuteProcess
-from launch.substitutions import Command, LaunchConfiguration
-from launch_ros.actions import Node, PushRosNamespace,PathJoinSubstitution
-from launch_ros.parameter_descriptions import ParameterValue
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
 from launch.conditions import IfCondition
-from datetime import datetime
-from pathlib import Path
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
+from launch_ros.actions import Node, PushRosNamespace
+from launch_ros.parameter_descriptions import ParameterValue
+from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
@@ -133,33 +133,14 @@ def generate_launch_description():
         output="screen",
     )
 
-    record_camera = LaunchConfiguration(
-        "record_camera"
-    )
-
-    camera_topic = LaunchConfiguration(
-        "camera_image_topic"
-    )
-
-    bag_name = LaunchConfiguration(
-        "bag_name"
-    )
-    
-    bag_dir = Path.cwd() / "rosbag" / "bags"
-    bag_dir.mkdir(parents=True, exist_ok=True)
-    bag_name = time.strftime("dart_record_%Y%m%d_%H%M%S")
-
-    rosbag_recorder = ExecuteProcess(
-        cmd = ["ros2", "bag", "record",
-            "-o", bag_dir,
-            "--compression-format", "zstd",
-            "--max-bag-size", "1073741824",
-            "/dart/image_raw",
-            "/dart/camera_info",
-            "/dart/detector_node/result_image"],
-        output = "screen",
-        name = "rosbag_recorder",
-        emulate_tty=True
+    auto_record_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([
+                FindPackageShare("auto_record"), "launch", "auto_record.launch.py"
+            ])
+        ),
+        launch_arguments={"bag_dir": LaunchConfiguration("bag_dir")}.items(),
+        condition=IfCondition(LaunchConfiguration("record_camera")),
     )
 
     return LaunchDescription(
@@ -173,8 +154,15 @@ def generate_launch_description():
             DeclareLaunchArgument("serial_parity", default_value="none"),
             DeclareLaunchArgument("serial_stop_bits", default_value="1"),
             DeclareLaunchArgument("serial_log_level", default_value="info"),
+            DeclareLaunchArgument(
+                "record_camera",
+                default_value="false",
+                choices=["true", "false"],
+                description="Record camera images and vision debug data",
+            ),
+            DeclareLaunchArgument("bag_dir", default_value="rosbag/bags"),
             PushRosNamespace("dart"),
-            rosbag_recorder,
+            auto_record_launch,
             foxglove_bridge_node,
             robot_state_publisher_node,
             camera_node,

@@ -6,6 +6,7 @@
 #include <deque>
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/bool.hpp"
+#include "std_msgs/msg/header.hpp"
 #include "builtin_interfaces/msg/time.hpp"
 #include "geometry_msgs/msg/point.hpp"
 #include "visualization_msgs/msg/marker.hpp"
@@ -40,6 +41,7 @@ private:
     KalmanFilter kf_;
     rclcpp::Time last_time_;
     rclcpp::Time current_time_;
+    std_msgs::msg::Header measurement_header_;
     auto_aim_interfaces::msg::Light filtered_light_;
     geometry_msgs::msg::Point measurement_;
     bool has_measurement_{false};

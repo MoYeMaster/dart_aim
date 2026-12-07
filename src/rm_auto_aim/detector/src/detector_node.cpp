@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -138,6 +139,8 @@ namespace rm_auto_aim
         std::bind(&DetectorNode::stateCallback, this, std::placeholders::_1));
     joint_state_pub_ = create_publisher<sensor_msgs::msg::JointState>(
         declare_parameter("joint_states_topic", "joint_states"), 10);
+    joint_state_timer_ = create_wall_timer(
+        std::chrono::milliseconds(20), std::bind(&DetectorNode::jointStateTimerCallback, this));
     reset_sub_ = create_subscription<std_msgs::msg::Bool>(
         reset_topic, rclcpp::SensorDataQoS(),
         std::bind(&DetectorNode::resetCallback, this, std::placeholders::_1));
@@ -203,11 +206,19 @@ namespace rm_auto_aim
 
   void DetectorNode::stateCallback(const std_msgs::msg::Float32 & state_msg)
   {
-    // 下位机角度 -> joint_states，由 robot_state_publisher 更新 URDF 中的 gimbal_yaw_joint
+    if (std::isfinite(state_msg.data))
+    {
+      joint_yaw_rad_ = state_msg.data;
+    }
+  }
+
+  void DetectorNode::jointStateTimerCallback()
+  {
+    // 首次收到有效角度前按零位发布，之后使用最近一次有效角度。
     sensor_msgs::msg::JointState joint_state;
     joint_state.header.stamp = now();
     joint_state.name.push_back(joint_name_);
-    joint_state.position.push_back(state_msg.data);
+    joint_state.position.push_back(joint_yaw_rad_);
     joint_state_pub_->publish(joint_state);
   }
 
