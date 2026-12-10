@@ -9,6 +9,7 @@
 #include <std_msgs/msg/float32.hpp>
 #include <std_msgs/msg/header.hpp>
 #include <geometry_msgs/msg/point_stamped.hpp>
+#include <ament_index_cpp/get_package_share_directory.hpp>
 #include "tf2_ros/buffer.hpp"
 #include "tf2_ros/transform_listener.hpp"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
@@ -24,6 +25,7 @@
 #include "detector/ballistics.hpp"
 #include "detector/detector.hpp"
 #include "detector/pnp.hpp"
+#include "detector/yolo_detector.hpp"
 
 namespace rm_auto_aim
 {
@@ -59,6 +61,7 @@ private:
   Detector detector_;
   PnpSolver pnp_solver_;
   BallisticCalculator ballistic_calculator_;
+  std::unique_ptr<YoloDetector> yolo_detector_;
 
   double physical_diameter_m_ = 0.055;
   double expected_distance_m_ = 25.0;

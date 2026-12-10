@@ -102,6 +102,25 @@ namespace rm_auto_aim
         declare_parameter("result_image_topic", "detector/result_image");
     const auto state_topic = declare_parameter("state_topic", "/serial_driver/roll");
 
+//yolo
+    const auto package_path =ament_index_cpp::get_package_share_directory("detector");
+    const auto default_model_path = package_path + "/models/lamp_best.onnx";
+    const auto model_path = this->declare_parameter<std::string>(
+        "yolo.model_path",
+        default_model_path
+    );
+
+    const auto conf_threshold = this->declare_parameter<double>(
+        "yolo.conf_threshold",
+        0.25
+    );//置信度阈值 越高越严格
+
+    const auto iou_threshold = this->declare_parameter<double>(
+        "yolo.iou_threshold",
+        0.45
+    );//iou阈值 判断两个框重叠程度
+    yolo_detector_ = std::make_unique<YoloDetector>(model_path,static_cast<float>(conf_threshold),static_cast<float>(iou_threshold));
+
     debug_lights_pub_ =
         create_publisher<auto_aim_interfaces::msg::DebugLights>(debug_lights_topic, 10);
     lights_pub_ =
