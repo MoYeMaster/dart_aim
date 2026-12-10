@@ -42,7 +42,7 @@ namespace rm_auto_aim
         has_measurement_ = false;
         if (msg->lights.empty())
         {
-            RCLCPP_WARN(this->get_logger(), "No lights detected.");
+            // RCLCPP_WARN(this->get_logger(), "No lights detected.");
             return;
         }
 

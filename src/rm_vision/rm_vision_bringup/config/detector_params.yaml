@@ -43,7 +43,7 @@
     ballistic_max_initial_speed_mps: 200.0
 
     #二值化的阈值
-    threshold: 100       # 调低可能把较暗的区域也纳入目标，画面亮度高的时候可以调高
+    threshold: 150       # 调低可能把较暗的区域也纳入目标，画面亮度高的时候可以调高
     blur_kernel_size: 3
     open_kernel_size: 3
     close_kernel_size: 3
@@ -54,7 +54,7 @@
     min_diameter_px: 10.0
     max_diameter_px: 20000.0
     min_circularity: 0.01
-    min_fill_ratio: 0.20
+    min_fill_ratio: 0.10
     max_aspect_ratio: 2.0
 
     # Normalized image ROI: [0, 1] in x/y.
