@@ -102,7 +102,7 @@ namespace rm_auto_aim
         declare_parameter("result_image_topic", "detector/result_image");
     const auto state_topic = declare_parameter("state_topic", "/serial_driver/roll");
 
-//yolo
+    //yolo
     const auto package_path =ament_index_cpp::get_package_share_directory("detector");
     const auto default_model_path = package_path + "/models/lamp_best.onnx";
     const auto model_path = this->declare_parameter<std::string>(
