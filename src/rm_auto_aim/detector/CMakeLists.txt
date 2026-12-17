@@ -9,7 +9,9 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(onnxruntime_vendor REQUIRED)
 find_package(OpenCV REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_components REQUIRED)
 find_package(sensor_msgs REQUIRED)
@@ -30,41 +32,11 @@ add_library(${PROJECT_NAME} SHARED
   src/yolo_detector.cpp
 )
 
+target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
 target_include_directories(${PROJECT_NAME} PUBLIC
-  include
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
   ${OpenCV_INCLUDE_DIRS}
-)
-
-set(ONNXRUNTIME_ROOT
-    "$ENV{HOME}/opt/onnxruntime"
-    CACHE PATH "ONNX Runtime installation directory"
-)
-
-find_path(ONNXRUNTIME_INCLUDE_DIR
-    NAMES onnxruntime_cxx_api.h
-    PATHS "${ONNXRUNTIME_ROOT}/include"
-    NO_DEFAULT_PATH
-    REQUIRED
-)
-
-find_library(ONNXRUNTIME_LIBRARY
-    NAMES onnxruntime
-    PATHS "${ONNXRUNTIME_ROOT}/lib"
-    NO_DEFAULT_PATH
-    REQUIRED
-)
-
-get_filename_component(
-    ONNXRUNTIME_LIBRARY_DIR
-    "${ONNXRUNTIME_LIBRARY}"
-    DIRECTORY
-)
-
-message(STATUS "ONNX Runtime include: ${ONNXRUNTIME_INCLUDE_DIR}")
-message(STATUS "ONNX Runtime library: ${ONNXRUNTIME_LIBRARY}")
-
-target_compile_features(${PROJECT_NAME}
-    PUBLIC cxx_std_17
 )
 
 ament_target_dependencies(${PROJECT_NAME}
@@ -82,9 +54,10 @@ ament_target_dependencies(${PROJECT_NAME}
   ament_index_cpp
 )
 
-target_link_libraries(${PROJECT_NAME} 
-        ${OpenCV_LIBS}
-        ${ONNXRUNTIME_LIBRARY})
+target_link_libraries(${PROJECT_NAME}
+  onnxruntime::onnxruntime
+  ${OpenCV_LIBS}
+)
 
 rclcpp_components_register_node(${PROJECT_NAME}
   PLUGIN "rm_auto_aim::DetectorNode"
@@ -104,14 +77,8 @@ install(
   DESTINATION include
 )
 
-target_include_directories(${PROJECT_NAME} PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include>
-  ${ONNXRUNTIME_INCLUDE_DIR}
-  ${OpenCV_INCLUDE_DIRS}
-)
-
 ament_export_dependencies(
+  onnxruntime_vendor
   OpenCV
   rclcpp
   rclcpp_components
@@ -121,6 +88,10 @@ ament_export_dependencies(
   image_transport
   auto_aim_interfaces
   geometry_msgs
+  tf2
+  tf2_ros
+  tf2_geometry_msgs
+  ament_index_cpp
 )
 
 ament_export_include_directories(include)
