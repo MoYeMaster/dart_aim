@@ -77,6 +77,12 @@ install(
   DESTINATION include
 )
 
+install(
+  DIRECTORY models/
+  DESTINATION share/${PROJECT_NAME}/models
+  PATTERN "*:Zone.Identifier" EXCLUDE
+)
+
 ament_export_dependencies(
   onnxruntime_vendor
   OpenCV

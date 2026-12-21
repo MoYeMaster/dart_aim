@@ -63,9 +63,19 @@ std::vector<BaseLight> Detector::detect(const cv::Mat & img) const
   if (img.empty()) {
     return {};
   }
-  CV_Assert(img.type() == CV_8UC1);
 
-  const cv::Mat binary = preprocess(img);
+  cv::Mat gray;
+  if (img.type() == CV_8UC1) {
+    gray = img;
+  } else if (img.type() == CV_8UC3) {
+    cv::cvtColor(img, gray, cv::COLOR_BGR2GRAY);
+  } else if (img.type() == CV_8UC4) {
+    cv::cvtColor(img, gray, cv::COLOR_BGRA2GRAY);
+  } else {
+    CV_Assert(img.type() == CV_8UC1);
+  }
+
+  const cv::Mat binary = preprocess(gray);
   std::vector<std::vector<cv::Point>> contours;
   cv::findContours(binary, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
@@ -130,19 +140,16 @@ std::vector<BaseLight> Detector::detect(const cv::Mat & img) const
 
     BaseLight detection;
     detection.center = center;
+    detection.bbox = ellipse.boundingRect();
     detection.ellipse = ellipse;
-    detection.diameter_px = static_cast<float>(diameter);
-    detection.area_px = static_cast<float>(area);
-    detection.circularity = static_cast<float>(circularity);
-    detection.fill_ratio = static_cast<float>(fill_ratio);
-    detection.score = static_cast<float>(circularity * fill_ratio);
+    detection.confidence = static_cast<float>(circularity * fill_ratio);
     detections.push_back(detection);
   }
 
   std::sort(
     detections.begin(), detections.end(),
     [](const BaseLight & lhs, const BaseLight & rhs) {
-      return lhs.score > rhs.score;
+      return lhs.confidence > rhs.confidence;
     });
   return detections;
 }

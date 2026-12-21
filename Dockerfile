@@ -34,7 +34,9 @@ RUN echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/r
     https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu $(lsb_release -cs) main" \
     | tee /etc/apt/sources.list.d/ros2.list > /dev/null
 
-RUN apt-get update
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ros-jazzy-onnxruntime-vendor \
+    && rm -rf /var/lib/apt/lists/*
 
 # ARG GIT_REPOSITORY=https://github.com/MoYeMaster/dart_aim.git
 # ARG GIT_REF=main

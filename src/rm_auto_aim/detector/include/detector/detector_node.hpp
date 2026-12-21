@@ -62,11 +62,11 @@ private:
   PnpSolver pnp_solver_;
   BallisticCalculator ballistic_calculator_;
   std::unique_ptr<YoloDetector> yolo_detector_;
+  bool use_yolo_ = false;
 
   double physical_diameter_m_ = 0.055;
   double expected_distance_m_ = 25.0;
   double expected_diameter_tolerance_ = 0.60;
-  int camera_type_ = 0;
   double middle_error_ratio_ = 0.03;
   double fx_ = 0.0;
   double fy_ = 0.0;

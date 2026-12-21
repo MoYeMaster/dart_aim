@@ -7,17 +7,10 @@
 #include <opencv2/opencv.hpp>
 #include <onnxruntime_cxx_api.h>
 
+#include "detector/detector.hpp"
+
 namespace rm_auto_aim
 {
-struct Detection
-{
-    int class_id;
-    float confidence;
-    cv::Rect2f bbox;
-    cv::Point2f center;
-    std::vector<cv::Point2f> corners;
-};
-
 struct LetterboxInfo
 {
     float scale;
@@ -34,8 +27,9 @@ public:
         float iou_threshold = 0.45f  // iou阈值，判断重叠
     );
 
-    std::vector<Detection> detect(
-        const cv::Mat& image
+    std::vector<BaseLight> detect(
+        const cv::Mat& image,
+        const Detector& shape_detector
     );
 
 private:
@@ -60,10 +54,12 @@ private:
         cv::Mat& blob
     );
 
-    std::vector<Detection> postprocess(
+    std::vector<BaseLight> postprocess(
         const std::vector<Ort::Value>& outputs,
         const cv::Size& original_size,
-        const LetterboxInfo& info
+        const LetterboxInfo& info,
+        const cv::Mat& image,
+        const Detector& shape_detector
     );
 };
 }
