@@ -48,7 +48,7 @@
     yolo.openvino_device: "CPU"
 
     #二值化的阈值
-    threshold: 100       # 调低可能把较暗的区域也纳入目标，画面亮度高的时候可以调高
+    threshold: 150       # 调低可能把较暗的区域也纳入目标，画面亮度高的时候可以调高
     blur_kernel_size: 3
     open_kernel_size: 3
     close_kernel_size: 3
@@ -59,7 +59,7 @@
     min_diameter_px: 10.0
     max_diameter_px: 20000.0
     min_circularity: 0.01
-    min_fill_ratio: 0.20
+    min_fill_ratio: 0.10
     max_aspect_ratio: 2.0
 
     # Normalized image ROI: [0, 1] in x/y.
@@ -67,3 +67,23 @@
     roi_x_max: 1.0
     roi_y_min: 0.0
     roi_y_max: 1.0
+
+    # Guide-light to aim-point offset, expressed in the muzzle frame.
+    target_offset_x_m: 0.0
+    target_offset_y_m: 0.0
+    target_offset_z_m: 0.0
+    target_roll: 0.0
+    target_pitch: 0.0
+    target_yaw: 0.0
+    world_frame: "field_link"
+    camera_frame: "camera_optical_link"
+    target_frame: "origin_frame"
+    aim_frame: "aim_point_frame"
+    reference_frame: "ref"
+
+    # 下位机云台角（Float32）与关节状态
+    state_topic: "serial_driver/pose"
+    joint_states_topic: "joint_states"
+    joint_name: "gimbal_yaw_joint"
+    # 启动时先按当前枪口位姿锁定 ref，之后每次 reset 重新锚定
+    reference_locked_on_start: true

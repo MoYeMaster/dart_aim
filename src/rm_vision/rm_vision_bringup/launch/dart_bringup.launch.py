@@ -2,10 +2,13 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, TimerAction
-from launch.substitutions import Command, LaunchConfiguration
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.conditions import IfCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node, PushRosNamespace
 from launch_ros.parameter_descriptions import ParameterValue
+from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
@@ -53,7 +56,7 @@ def generate_launch_description():
         executable="hik_camera_ros2_driver_node",
         name="camera_node",
         output="screen",
-        parameters=[camera_params, {"frame_id": "camera_optical_frame"}],
+        parameters=[camera_params, {"frame_id": "camera_optical_link"}],
         arguments=[
             "--ros-args",
             "--log-level",
@@ -130,6 +133,16 @@ def generate_launch_description():
         output="screen",
     )
 
+    auto_record_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([
+                FindPackageShare("auto_record"), "launch", "auto_record.launch.py"
+            ])
+        ),
+        launch_arguments={"bag_dir": LaunchConfiguration("bag_dir")}.items(),
+        condition=IfCondition(LaunchConfiguration("record_camera")),
+    )
+
     return LaunchDescription(
         [
             DeclareLaunchArgument("camera_log_level", default_value="info"),
@@ -141,8 +154,16 @@ def generate_launch_description():
             DeclareLaunchArgument("serial_parity", default_value="none"),
             DeclareLaunchArgument("serial_stop_bits", default_value="1"),
             DeclareLaunchArgument("serial_log_level", default_value="info"),
-            foxglove_bridge_node,
+            DeclareLaunchArgument(
+                "record_camera",
+                default_value="false",
+                choices=["true", "false"],
+                description="Record camera images and vision debug data",
+            ),
+            DeclareLaunchArgument("bag_dir", default_value="rosbag/bags"),
             PushRosNamespace("dart"),
+            auto_record_launch,
+            foxglove_bridge_node,
             robot_state_publisher_node,
             camera_node,
             # lidar_node,

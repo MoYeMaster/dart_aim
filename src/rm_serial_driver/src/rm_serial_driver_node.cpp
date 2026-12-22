@@ -14,17 +14,19 @@ SerialDriverNode::SerialDriverNode(const rclcpp::NodeOptions & _options)
   serial_driver_(std::make_unique<drivers::serial_driver::SerialDriver>(*owned_ctx_))
 {
   this->declareSerialParameters();
-  // Init serial port
+  // Initialize the serial port object. Initialization/configuration errors still fail startup.
+  serial_driver_->init_port(device_name_, *device_config_);
+
+  // Keep the node running if the device is temporarily unavailable at startup.
+  // The receive thread will retry opening it through reOpenPort().
   try {
-    serial_driver_->init_port(device_name_, *device_config_);
     if (!serial_driver_->port()->is_open()) {
       serial_driver_->port()->open();
     }
   } catch (const std::exception & ex) {
-    RCLCPP_ERROR(
-      this->get_logger(), "Error creating serial port: %s - %s",
+    RCLCPP_WARN(
+      this->get_logger(), "Serial port unavailable at startup: %s - %s; will retry",
       device_name_.c_str(), ex.what());
-    throw ex;
   }
 
 
@@ -122,8 +124,8 @@ void SerialDriverNode::receiveData()
 
       RCLCPP_INFO_THROTTLE(
         get_logger(), *get_clock(), 1000,
-        "Received valid packet: flags=0x%02X, roll=%.3f",
-        packet.flags, readFloat<0>(packet));
+        "Received valid packet: flags=0x%02X, initialized=%.3f, distance=%.3f m",
+        packet.flags, readFloat<0>(packet), readFloat<1>(packet));
 
       for (const auto & handler : handlers_) {
         handler->handle(packet);
