@@ -1,7 +1,6 @@
 #include "detector/detector_node.hpp"
 
 #include "detector/dart_state.hpp"
-#include "detector/image_utils.hpp"
 
 #include <cv_bridge/cv_bridge.hpp>
 #include <opencv2/imgproc.hpp>
@@ -35,7 +34,8 @@ namespace rm_auto_aim
       point.x = bounding_box.x + bounding_box.width;
       point.y = bounding_box.y + bounding_box.height;
       debug_light.corners.push_back(point);
-      debug_light.contour_area = static_cast<uint32_t>(std::max(0.0F, detection.area_px));
+      debug_light.contour_area = static_cast<uint32_t>(std::max(
+          0, bounding_box.width * bounding_box.height));
       debug_light.contour_width = static_cast<uint16_t>(std::max(0, bounding_box.width));
       debug_light.contour_height = static_cast<uint16_t>(std::max(0, bounding_box.height));
       debug_light.ellipse_width =
@@ -47,7 +47,7 @@ namespace rm_auto_aim
               0.0F, detection.ellipse.size.width * detection.ellipse.size.height));
       debug_light.ellipse_center.x = detection.center.x;
       debug_light.ellipse_center.y = detection.center.y;
-      debug_light.filled = detection.fill_ratio;
+      debug_light.filled = detection.confidence;
     }
 
     std::string distanceLabel(const PnpResult &result)
@@ -92,7 +92,6 @@ namespace rm_auto_aim
     physical_diameter_m_ = declare_parameter("physical_diameter_m", 0.055);
     expected_distance_m_ = declare_parameter("expected_distance_m", 25.0);
     expected_diameter_tolerance_ = declare_parameter("expected_diameter_tolerance", 0.60);
-    camera_type_ = declare_parameter("camera_type", 0);
     middle_error_ratio_ = declare_parameter("middle_error_ratio", 0.03);
     target_offset_x_m_ = declare_parameter("target_offset_x_m", 0.0);
     target_offset_y_m_ = declare_parameter("target_offset_y_m", 0.0);
@@ -119,6 +118,43 @@ namespace rm_auto_aim
     const auto result_image_topic =
         declare_parameter("result_image_topic", "detector/result_image");
     const auto state_topic = declare_parameter("state_topic", "serial_driver/pose");
+
+    //yolo
+    use_yolo_ = declare_parameter("yolo.enabled", false);
+    if (use_yolo_)
+    {
+      const auto package_path =ament_index_cpp::get_package_share_directory("detector");
+      const auto default_model_path = package_path + "/models/best.onnx";
+      const auto model_path = this->declare_parameter<std::string>(
+          "yolo.model_path",
+          default_model_path
+      );
+
+      const auto conf_threshold = this->declare_parameter<double>(
+          "yolo.conf_threshold",
+          0.25
+      );//置信度阈值 越高越严格
+
+      const auto iou_threshold = this->declare_parameter<double>(
+          "yolo.iou_threshold",
+          0.45
+      );//iou阈值 判断两个框重叠程度
+      const auto backend = this->declare_parameter<std::string>(
+          "yolo.backend",
+          "openvino"
+      );
+      const auto openvino_device = this->declare_parameter<std::string>(
+          "yolo.openvino_device",
+          "CPU"
+      );
+      yolo_detector_ = std::make_unique<YoloDetector>(
+          model_path,
+          static_cast<float>(conf_threshold),
+          static_cast<float>(iou_threshold),
+          backend,
+          openvino_device
+      );
+    }
 
     debug_lights_pub_ =
         create_publisher<auto_aim_interfaces::msg::DebugLights>(debug_lights_topic, 10);
@@ -155,8 +191,8 @@ namespace rm_auto_aim
         TFProcessor::FrameType::STATIC);
 
     RCLCPP_INFO(
-        get_logger(), "Detector started: camera_type=%d, physical diameter %.3f m, expected distance %.1f m",
-        camera_type_, physical_diameter_m_, expected_distance_m_);
+        get_logger(), "Detector started: physical diameter %.3f m, expected distance %.1f m",
+        physical_diameter_m_, expected_distance_m_);
   }
 
   Detector::Params DetectorNode::declareDetectorParams()
@@ -295,10 +331,12 @@ namespace rm_auto_aim
     for (std::size_t i = 0; i < detections.size(); ++i)
     {
       const auto &detection = detections[i];
-      double score = detection.score;
-      if (expected_diameter_px > 0.0 && detection.diameter_px > 0.0)
+      double score = detection.confidence;
+      const double diameter_px =
+          std::max(detection.ellipse.size.width, detection.ellipse.size.height);
+      if (expected_diameter_px > 0.0 && diameter_px > 0.0)
       {
-        const double diameter_ratio = detection.diameter_px / expected_diameter_px;
+        const double diameter_ratio = diameter_px / expected_diameter_px;
         const double tolerance = std::max(0.05, expected_diameter_tolerance_);
         const double size_error = std::abs(std::log(diameter_ratio));
         score -= size_error / tolerance;
@@ -325,7 +363,9 @@ namespace rm_auto_aim
       return true;
     }
 
-    const double distance_m = pnp_solver_.estimateDistance(detection.diameter_px);
+    const double diameter_px =
+        std::max(detection.ellipse.size.width, detection.ellipse.size.height);
+    const double distance_m = pnp_solver_.estimateDistance(diameter_px);
     if (distance_m <= 0.0 || fx_ <= 0.0 || fy_ <= 0.0)
     {
       return false;
@@ -344,7 +384,7 @@ namespace rm_auto_aim
     cv::Mat img;
     try
     {
-      img = makeDetectorInputImage(*image_msg, camera_type_);
+      img = cv_bridge::toCvCopy(image_msg, "bgr8")->image;
     }
     catch (const cv_bridge::Exception &ex)
     {
@@ -353,15 +393,17 @@ namespace rm_auto_aim
       return;
     }
 
-    auto detections = detector_.detect(img);
+    auto detections = (use_yolo_ && yolo_detector_)
+                          ? yolo_detector_->detect(img, detector_)
+                          : detector_.detect(img);
     for (auto &detection : detections)
     {
       PnpResult result;
       if (estimateLight(detection, result))
       {
-        detection.x = result.position_x_m;
-        detection.y = result.position_y_m;
-        detection.z = result.position_z_m;
+        detection.point.x = static_cast<float>(result.position_x_m);
+        detection.point.y = static_cast<float>(result.position_y_m);
+        detection.point.z = static_cast<float>(result.position_z_m);
       }
     }
     const std::size_t selected_index = selectBaseLight(detections);
@@ -492,7 +534,7 @@ namespace rm_auto_aim
     cv_bridge::CvImage result_image;
     result_image.header = header;
     result_image.encoding = "bgr8";
-    cv::cvtColor(detector_image, result_image.image, cv::COLOR_GRAY2BGR);
+    result_image.image = detector_image.clone();
 
     for (std::size_t i = 0; i < detections.size(); ++i)
     {
@@ -516,7 +558,36 @@ namespace rm_auto_aim
     result_image_pub_.publish(*result_image.toImageMsg());
   }
 
-}  // namespace rm_auto_aim
+  bool DetectorNode::tf2Transform(
+      const BaseLight &detection, const rclcpp::Time &stamp,
+      geometry_msgs::msg::PointStamped &transformed_point)
+  {
+    if (!tf_buffer_ || !tf_listener_)
+    {
+      return false;
+    }
+
+    geometry_msgs::msg::PointStamped point_optical;
+    point_optical.header.frame_id = "camera_optical_frame";
+    point_optical.header.stamp = stamp;
+    point_optical.point.x = detection.point.x;
+    point_optical.point.y = detection.point.y;
+    point_optical.point.z = detection.point.z;
+
+    try
+    {
+      transformed_point = tf_buffer_->transform(point_optical, "muzzle_link");
+    }
+    catch (const tf2::TransformException &ex)
+    {
+      RCLCPP_WARN_THROTTLE(
+          get_logger(), *get_clock(), 5000, "Failed to transform point to muzzle_link: %s", ex.what());
+      return false;
+    }
+
+    return true;
+  }
+} // namespace rm_auto_aim
 
 #include "rclcpp_components/register_node_macro.hpp"
 RCLCPP_COMPONENTS_REGISTER_NODE(rm_auto_aim::DetectorNode)

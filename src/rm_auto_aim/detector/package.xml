@@ -11,6 +11,8 @@
 
   <depend>rclcpp</depend>
   <depend>rclcpp_components</depend>
+  <exec_depend>onnxruntime_vendor</exec_depend>
+  <exec_depend>libopencv-dev</exec_depend>
   <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
   <depend>cv_bridge</depend>
@@ -19,6 +21,7 @@
   <depend>image_transport</depend>
   <depend>tf2</depend>
   <depend>tf2_ros</depend>
+  <depend>ament_index_cpp</depend>
   <depend>tf2_geometry_msgs</depend>
   
 

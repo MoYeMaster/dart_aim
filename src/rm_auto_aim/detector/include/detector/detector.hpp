@@ -3,6 +3,7 @@
 
 #include <opencv2/core.hpp>
 
+#include <string>
 #include <vector>
 
 namespace rm_auto_aim
@@ -10,16 +11,22 @@ namespace rm_auto_aim
 
 struct BaseLight
 {
-  cv::Point2f center;
+  // cv::Point2f center;
+  // cv::RotatedRect ellipse;
+  // float x = 0.0F;
+  // float y = 0.0F;
+  // float z = 0.0F;
+  // float diameter_px = 0.0F;
+  // float area_px = 0.0F;
+  // float circularity = 0.0F;
+  // float fill_ratio = 0.0F;
+  // float score = 0.0F;// 没有神经网络，所以这个是几何上的分数
+  std::string frame_id;
+  cv::Rect2f bbox;
   cv::RotatedRect ellipse;
-  float x = 0.0F;
-  float y = 0.0F;
-  float z = 0.0F;
-  float diameter_px = 0.0F;
-  float area_px = 0.0F;
-  float circularity = 0.0F;
-  float fill_ratio = 0.0F;
-  float score = 0.0F;// 没有神经网络，所以这个是几何上的分数
+  cv::Point2f center;
+  cv::Point3f point;
+  float confidence = 0.0F; //神经网络置信度，传统视觉几何评分
 };
 
 class Detector

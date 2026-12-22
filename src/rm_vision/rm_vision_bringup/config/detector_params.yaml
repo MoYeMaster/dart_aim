@@ -8,12 +8,6 @@
     dart_states_topic: "detector/dart_states"
     result_image_topic: "detector/result_image"
 
-    # Camera source type.
-    # 0: grayscale camera, input image is mono8.
-    # 1: color camera, input image is bgr8 and will be converted to mono8 before detection.
-    # 目前采用彩色的
-    camera_type: 1
-
     # Camera optical axis and dart launch direction have the same fixed pitch.
     # This value is also used as the ballistic launch angle.
     camera_pitch_deg: 0.01
@@ -41,6 +35,17 @@
     gravity_m_s2: 9.81
     ballistic_integration_time_step_s: 0.001
     ballistic_max_initial_speed_mps: 200.0
+
+    # Detection backend.
+    # false: geometric detector, true: YOLO detector.
+    yolo.enabled: false
+    yolo.conf_threshold: 0.25
+    yolo.iou_threshold: 0.45
+    # Inference backend (required, build with either onnxruntime_vendor or OpenVINO).
+    # "onnxruntime" or "openvino"
+    yolo.backend: "openvino"
+    # OpenVINO device: "CPU", "GPU", "AUTO" etc.
+    yolo.openvino_device: "CPU"
 
     #二值化的阈值
     threshold: 150       # 调低可能把较暗的区域也纳入目标，画面亮度高的时候可以调高

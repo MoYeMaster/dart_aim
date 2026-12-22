@@ -1,0 +1,44 @@
+services:
+  dart_running_env:
+    image: dart_env:v1
+    container_name: dart_running_env
+    init: true
+    restart: always
+    privileged: true
+    network_mode: host
+    volumes:
+      - /dev:/dev
+      - /home/airplane/ros_ws/dart_aim:/ros_ws
+      - ~/.ssh:/root/.ssh:ro
+    entrypoint: 
+        - /bin/bash
+        - -c
+        - |
+          source /opt/ros/jazzy/setup.bash
+          source /ros_ws/install/setup.bash
+
+          if ! ros2 pkg prefix rm_vision_bringup >/dev/null 2>&1; then
+            echo "[entrypoint] package rm_vision_bringup not found, sleep infinity for manual setup"
+            exec sleep infinity
+          fi
+          exec "$@"        
+        - --
+    command: ["ros2","launch","rm_vision_bringup","dart_bringup.launch.py"]
+    environment:
+      - ROS_DOMAIN_ID=67
+
+  dart_debug_env:
+    image: dart_env:v1
+    container_name: dart_debug_env
+    init: true
+    restart: no
+    network_mode: host
+    privileged: true
+    volumes:
+      - /dev:/dev
+      - /home/airplane/ros_ws/dart_aim:/ros_ws
+      - ~/.ssh:/root/.ssh:ro
+    entrypoint: []
+    command: ["sleep", "infinity"]
+    environment:
+      - ROS_DOMAIN_ID=69
