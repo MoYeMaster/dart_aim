@@ -41,6 +41,11 @@
     yolo.enabled: false
     yolo.conf_threshold: 0.25
     yolo.iou_threshold: 0.45
+    # Inference backend (required, build with either onnxruntime_vendor or OpenVINO).
+    # "onnxruntime" or "openvino"
+    yolo.backend: "openvino"
+    # OpenVINO device: "CPU", "GPU", "AUTO" etc.
+    yolo.openvino_device: "CPU"
 
     #二值化的阈值
     threshold: 100       # 调低可能把较暗的区域也纳入目标，画面亮度高的时候可以调高

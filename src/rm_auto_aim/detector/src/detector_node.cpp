@@ -121,7 +121,21 @@ namespace rm_auto_aim
           "yolo.iou_threshold",
           0.45
       );//iou阈值 判断两个框重叠程度
-      yolo_detector_ = std::make_unique<YoloDetector>(model_path,static_cast<float>(conf_threshold),static_cast<float>(iou_threshold));
+      const auto backend = this->declare_parameter<std::string>(
+          "yolo.backend",
+          "openvino"
+      );
+      const auto openvino_device = this->declare_parameter<std::string>(
+          "yolo.openvino_device",
+          "CPU"
+      );
+      yolo_detector_ = std::make_unique<YoloDetector>(
+          model_path,
+          static_cast<float>(conf_threshold),
+          static_cast<float>(iou_threshold),
+          backend,
+          openvino_device
+      );
     }
 
     debug_lights_pub_ =

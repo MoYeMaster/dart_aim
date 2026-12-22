@@ -11,32 +11,71 @@ namespace rm_auto_aim
 {
 YoloDetector::YoloDetector(const std::string& model_path,
         float conf_threshold,
-        float iou_threshold):
+        float iou_threshold,
+        const std::string& backend,
+        const std::string& openvino_device):
+#ifdef DETECTOR_HAS_ONNXRUNTIME
     env_(ORT_LOGGING_LEVEL_WARNING, "YoloDetector"),
+#endif
     conf_threshold_(conf_threshold),
     iou_threshold_(iou_threshold)
 {
-    session_options_.SetIntraOpNumThreads(2);
-    session_options_.SetGraphOptimizationLevel(
-        GraphOptimizationLevel::ORT_ENABLE_ALL
-    );
-    session_ = std::make_unique<Ort::Session>(
-        env_,
-        model_path.c_str(),
-        session_options_
-    );
-    Ort::AllocatorWithDefaultOptions allocator;
+    if (backend == "onnxruntime")
+    {
+#ifdef DETECTOR_HAS_ONNXRUNTIME
+        backend_ = Backend::OnnxRuntime;
+        session_options_.SetIntraOpNumThreads(2);
+        session_options_.SetGraphOptimizationLevel(
+            GraphOptimizationLevel::ORT_ENABLE_ALL
+        );
+        session_ = std::make_unique<Ort::Session>(
+            env_,
+            model_path.c_str(),
+            session_options_
+        );
+        Ort::AllocatorWithDefaultOptions allocator;
 
-    auto input_name =
-        session_->GetInputNameAllocated(0, allocator);
+        auto input_name =
+            session_->GetInputNameAllocated(0, allocator);
 
-    auto output_name =
-        session_->GetOutputNameAllocated(0, allocator);
+        auto output_name =
+            session_->GetOutputNameAllocated(0, allocator);
 
-    input_name_ = input_name.get();
-    output_name_ = output_name.get();
-    std::cout << "[YOLO] Model loaded: "
-              << model_path << std::endl;
+        input_name_ = input_name.get();
+        output_name_ = output_name.get();
+        std::cout << "[YOLO] Model loaded (ONNX Runtime): "
+                  << model_path << std::endl;
+#else
+        throw std::runtime_error(
+            "ONNX Runtime backend requested but detector was built without ONNX Runtime support");
+#endif
+    }
+    else if (backend == "openvino")
+    {
+#ifdef DETECTOR_HAS_OPENVINO
+        backend_ = Backend::OpenVINO;
+        ov_core_ = std::make_unique<ov::Core>();
+        auto model = ov_core_->read_model(model_path);
+        input_width_ = static_cast<int>(
+            model->input().get_partial_shape()[3].get_length());
+        input_height_ = static_cast<int>(
+            model->input().get_partial_shape()[2].get_length());
+        ov_compiled_model_ = std::make_unique<ov::CompiledModel>(
+            ov_core_->compile_model(model, openvino_device));
+        ov_infer_request_ = std::make_unique<ov::InferRequest>(
+            ov_compiled_model_->create_infer_request());
+        std::cout << "[YOLO] Model loaded (OpenVINO, device=" << openvino_device
+                  << "): " << model_path << std::endl;
+#else
+        throw std::runtime_error(
+            "OpenVINO backend requested but detector was built without OpenVINO support");
+#endif
+    }
+    else
+    {
+        throw std::runtime_error(
+            "Unknown YOLO backend: " + backend + " (expected 'onnxruntime' or 'openvino')");
+    }
 }
 
 cv::Mat YoloDetector::preprocess(
@@ -86,11 +125,30 @@ cv::Mat YoloDetector::preprocess(
     return blob;
 }
 
-std::vector<Ort::Value> YoloDetector::inference(
+std::vector<float> YoloDetector::inference(
     cv::Mat& blob
 )
 {
+    if (backend_ == Backend::OpenVINO)
+    {
+#ifdef DETECTOR_HAS_OPENVINO
+        ov::Tensor input_tensor = ov_infer_request_->get_input_tensor();
+        const size_t input_size = blob.total();
+        std::copy(
+            blob.ptr<float>(), blob.ptr<float>() + input_size,
+            input_tensor.data<float>());
+        ov_infer_request_->infer();
+        const ov::Tensor output_tensor = ov_infer_request_->get_output_tensor();
+        const size_t output_size = output_tensor.get_size();
+        const float* output_ptr = output_tensor.data<const float>();
+        return std::vector<float>(output_ptr, output_ptr + output_size);
+#else
+        throw std::runtime_error("OpenVINO backend not available");
+#endif
+    }
+
     //create onnx tensor
+#ifdef DETECTOR_HAS_ONNXRUNTIME
     std::array<int64_t, 4> input_shape = {
         1, 3, input_height_, input_width_
     };
@@ -118,7 +176,7 @@ std::vector<Ort::Value> YoloDetector::inference(
         output_name_.c_str()
     };
 
-    return session_->Run(
+    auto outputs = session_->Run(
         Ort::RunOptions{nullptr},
         input_names,
         &input_tensor,
@@ -126,10 +184,17 @@ std::vector<Ort::Value> YoloDetector::inference(
         output_names,
         1
     );
+    const float* output_ptr = outputs[0].GetTensorData<float>();
+    const size_t output_size = outputs[0].GetTensorTypeAndShapeInfo().GetElementCount();
+    return std::vector<float>(output_ptr, output_ptr + output_size);
+#else
+    throw std::runtime_error(
+        "ONNX Runtime backend not available in this build");
+#endif
 }
 
 std::vector<BaseLight> YoloDetector::postprocess(
-    const std::vector<Ort::Value>& outputs,
+    const std::vector<float>& output,
     const cv::Size& original_size,
     const LetterboxInfo& info,
     const cv::Mat& image,
@@ -137,10 +202,10 @@ std::vector<BaseLight> YoloDetector::postprocess(
 )
 {
     std::vector<BaseLight> detections;
-    auto outputs_info = outputs[0].GetTensorTypeAndShapeInfo();
-    auto shape = outputs_info.GetShape();
-    const float* data = outputs[0].GetTensorData<float>();
-    int num_detections = shape[1];
+    // Output shape is [1, N, 6]: x1, y1, x2, y2, confidence, class_id.
+    const size_t output_rows = output.size() / 6;
+    const float* data = output.data();
+    const int num_detections = static_cast<int>(output_rows);
 
     struct Candidate
     {
@@ -201,8 +266,7 @@ std::vector<BaseLight> YoloDetector::postprocess(
         return union_area > 0.0f ? inter_area / union_area : 0.0f;
     };
 
-    // The model is exported end2end (NMS-free), so overlapping duplicates are
-    // suppressed here with the configured IoU threshold.
+    //过滤
     std::vector<Candidate> kept;
     kept.reserve(candidates.size());
     for (const auto& candidate : candidates)
@@ -273,16 +337,18 @@ std::vector<BaseLight> YoloDetector::detect(
 )
 {
     std::vector<BaseLight> detections;
-    if (!session_)
+#ifdef DETECTOR_HAS_ONNXRUNTIME
+    if (backend_ == Backend::OnnxRuntime && !session_)
         throw std::runtime_error("YOLO model not loaded");
+#endif
 
     if (image.empty())
         return detections;
 
     LetterboxInfo info{};
     cv::Mat blob = preprocess(image, info);
-    auto outputs = inference(blob);
-    return postprocess(outputs, image.size(), info, image, shape_detector);
+    std::vector<float> output = inference(blob);
+    return postprocess(output, image.size(), info, image, shape_detector);
 }
 
 }
