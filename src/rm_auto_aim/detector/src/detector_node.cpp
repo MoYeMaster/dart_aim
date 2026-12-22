@@ -421,8 +421,8 @@ namespace rm_auto_aim
         selected_index != kNoSelection && selected_index < detections.size() &&
         tf_processor_->TransformPoint(
             stamp, light_in_field, source_frame, world_frame_,
-            detections[selected_index].x, detections[selected_index].y,
-            detections[selected_index].z);
+            detections[selected_index].point.x, detections[selected_index].point.y,
+            detections[selected_index].point.z);
 
     // origin_frame（本帧）：原点 = 引导灯在 field_link 的位置，朝向 = 枪口朝向
     geometry_msgs::msg::TransformStamped muzzle_in_field;
@@ -556,36 +556,6 @@ namespace rm_auto_aim
     }
 
     result_image_pub_.publish(*result_image.toImageMsg());
-  }
-
-  bool DetectorNode::tf2Transform(
-      const BaseLight &detection, const rclcpp::Time &stamp,
-      geometry_msgs::msg::PointStamped &transformed_point)
-  {
-    if (!tf_buffer_ || !tf_listener_)
-    {
-      return false;
-    }
-
-    geometry_msgs::msg::PointStamped point_optical;
-    point_optical.header.frame_id = "camera_optical_frame";
-    point_optical.header.stamp = stamp;
-    point_optical.point.x = detection.point.x;
-    point_optical.point.y = detection.point.y;
-    point_optical.point.z = detection.point.z;
-
-    try
-    {
-      transformed_point = tf_buffer_->transform(point_optical, "muzzle_link");
-    }
-    catch (const tf2::TransformException &ex)
-    {
-      RCLCPP_WARN_THROTTLE(
-          get_logger(), *get_clock(), 5000, "Failed to transform point to muzzle_link: %s", ex.what());
-      return false;
-    }
-
-    return true;
   }
 } // namespace rm_auto_aim
 
